@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader>
+    <fileDesc>
+      <titleStmt>
+        <title level="a" type="main">Attention Is All You Need But Free</title>
+      </titleStmt>
+      <sourceDesc>
+        <biblStruct>
+          <analytic>
+            <author>
+              <persName><forename>Ada</forename><surname>Example</surname></persName>
+            </author>
+            <author>
+              <persName><forename>Bo</forename><surname>Sample</surname></persName>
+            </author>
+          </analytic>
+        </biblStruct>
+      </sourceDesc>
+    </fileDesc>
+    <profileDesc>
+      <abstract>
+        <p>This fictional paper proposes a free hybrid retrieval architecture for testing purposes.</p>
+      </abstract>
+    </profileDesc>
+  </teiHeader>
+  <text>
+    <body>
+      <div>
+        <head>1. Introduction</head>
+        <p>Hybrid retrieval combines lexical and dense methods <ref type="bibr" target="#b0">[1]</ref> to improve recall.</p>
+      </div>
+      <div>
+        <head>2. Method</head>
+        <p>We use reciprocal rank fusion as described by <ref type="bibr" target="#b1">[2]</ref> and a cross-encoder reranker <ref type="bibr" target="#b0">[1]</ref>.</p>
+      </div>
+    </body>
+    <back>
+      <div type="references">
+        <listBibl>
+          <biblStruct xml:id="b0">
+            <analytic>
+              <title level="a">On Hybrid Search</title>
+              <author><persName><forename>Carla</forename><surname>Ref</surname></persName></author>
+            </analytic>
+            <monogr>
+              <imprint><date when="2021">2021</date></imprint>
+            </monogr>
+            <idno type="DOI">10.1000/example1</idno>
+          </biblStruct>
+          <biblStruct xml:id="b1">
+            <analytic>
+              <title level="a">Reciprocal Rank Fusion Explained</title>
+              <author><persName><forename>Dev</forename><surname>Fusion</surname></persName></author>
+            </analytic>
+            <monogr>
+              <imprint><date when="2019">2019</date></imprint>
+            </monogr>
+          </biblStruct>
+        </listBibl>
+      </div>
+    </back>
+  </text>
+</TEI>

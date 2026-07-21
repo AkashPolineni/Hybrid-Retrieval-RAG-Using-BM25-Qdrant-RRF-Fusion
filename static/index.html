@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Academic RAG — Verified Answers</title>
+<style>
+  :root {
+    --ink: #14181F;
+    --surface: #1C2230;
+    --surface-raised: #242B3B;
+    --border: #313A4E;
+    --text: #EDE8DD;
+    --text-dim: #9AA3B5;
+    --serif: "Iowan Old Style", "Palatino Linotype", "URW Palladio", Georgia, serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    --supported: #6B9080;
+    --contradicted: #B85C50;
+    --unsupported: #C9A227;
+    --neutral: #6E7890;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--ink);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.5;
+  }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    min-height: 100vh;
+  }
+
+  @media (max-width: 800px) {
+    .layout { grid-template-columns: 1fr; }
+    .sidebar { border-right: none; border-bottom: 1px solid var(--border); }
+  }
+
+  /* ---- Sidebar ---- */
+  .sidebar {
+    border-right: 1px solid var(--border);
+    padding: 28px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .brand {
+    font-family: var(--serif);
+    font-size: 1.5rem;
+    letter-spacing: 0.02em;
+  }
+
+  .brand small {
+    display: block;
+    font-family: var(--sans);
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-top: 4px;
+  }
+
+  .sidebar h2 {
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin: 0 0 8px;
+    font-weight: 500;
+  }
+
+  .paper-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow-y: auto;
+    max-height: 60vh;
+  }
+
+  .paper-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px 12px;
+    font-size: 0.85rem;
+  }
+
+  .paper-card .title {
+    font-family: var(--serif);
+    line-height: 1.3;
+  }
+
+  .paper-card .meta {
+    color: var(--text-dim);
+    font-size: 0.75rem;
+    margin-top: 4px;
+    font-family: var(--mono);
+  }
+
+  .empty-note {
+    color: var(--text-dim);
+    font-size: 0.85rem;
+    font-style: italic;
+  }
+
+  /* ---- Main ---- */
+  .main {
+    padding: 40px 48px;
+    max-width: 860px;
+  }
+
+  .tabs {
+    display: flex;
+    gap: 4px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 28px;
+  }
+
+  .tab {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    font-family: var(--sans);
+    font-size: 0.9rem;
+    padding: 10px 16px;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+  }
+
+  .tab.active {
+    color: var(--text);
+    border-bottom-color: var(--supported);
+  }
+
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  h1.page-title {
+    font-family: var(--serif);
+    font-size: 1.7rem;
+    margin: 0 0 6px;
+  }
+
+  .subtitle {
+    color: var(--text-dim);
+    font-size: 0.92rem;
+    margin-bottom: 24px;
+  }
+
+  textarea, input[type="text"], select {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 4px;
+    padding: 12px 14px;
+    font-family: var(--sans);
+    font-size: 0.95rem;
+    resize: vertical;
+  }
+
+  textarea:focus, input:focus, select:focus, button:focus-visible {
+    outline: 2px solid var(--supported);
+    outline-offset: 1px;
+  }
+
+  .row { display: flex; gap: 10px; margin-top: 12px; align-items: center; }
+
+  button.primary {
+    background: var(--supported);
+    color: #12201A;
+    border: none;
+    border-radius: 4px;
+    padding: 12px 20px;
+    font-size: 0.92rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  button.primary:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  button.secondary {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 4px;
+    padding: 11px 18px;
+    font-size: 0.88rem;
+    cursor: pointer;
+  }
+
+  input[type="file"] {
+    color: var(--text-dim);
+    font-size: 0.88rem;
+  }
+
+  .status-line {
+    margin-top: 14px;
+    font-size: 0.88rem;
+    color: var(--text-dim);
+    font-family: var(--mono);
+  }
+
+  .error-banner {
+    margin-top: 14px;
+    background: rgba(184, 92, 80, 0.12);
+    border: 1px solid var(--contradicted);
+    color: #E8B9B2;
+    padding: 12px 14px;
+    border-radius: 4px;
+    font-size: 0.88rem;
+  }
+
+  /* ---- Claim ledger (the signature element) ---- */
+  .ledger {
+    margin-top: 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .claim {
+    display: flex;
+    gap: 16px;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .claim-rule {
+    width: 3px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+
+  .claim.SUPPORTED .claim-rule { background: var(--supported); }
+  .claim.CONTRADICTED .claim-rule { background: var(--contradicted); }
+  .claim.UNSUPPORTED .claim-rule { background: var(--unsupported); }
+  .claim.NO_CITATION .claim-rule,
+  .claim.CITATION_NOT_FOUND .claim-rule { background: var(--neutral); }
+
+  .claim-body { flex: 1; }
+
+  .claim-text {
+    font-family: var(--serif);
+    font-size: 1.02rem;
+    line-height: 1.55;
+  }
+
+  .verdict-badge {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 2px 7px;
+    border-radius: 3px;
+    margin-bottom: 8px;
+  }
+
+  .claim.SUPPORTED .verdict-badge { background: rgba(107,144,128,0.18); color: var(--supported); }
+  .claim.CONTRADICTED .verdict-badge { background: rgba(184,92,80,0.18); color: var(--contradicted); }
+  .claim.UNSUPPORTED .verdict-badge { background: rgba(201,162,39,0.18); color: var(--unsupported); }
+  .claim.NO_CITATION .verdict-badge,
+  .claim.CITATION_NOT_FOUND .verdict-badge { background: rgba(110,120,144,0.18); color: var(--neutral); }
+
+  .citation-markers {
+    margin-top: 10px;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .citation-marker {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    background: var(--surface-raised);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 3px 7px;
+    cursor: pointer;
+  }
+
+  .score-detail {
+    display: none;
+    margin-top: 10px;
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    color: var(--text-dim);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px 12px;
+  }
+
+  .score-detail.open { display: block; }
+  .score-detail div { margin-bottom: 3px; }
+  .score-detail div:last-child { margin-bottom: 0; }
+
+  /* ---- Discover results ---- */
+  .result-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 14px 16px;
+    margin-top: 12px;
+  }
+
+  .result-card .title { font-family: var(--serif); font-size: 1rem; }
+  .result-card .meta { color: var(--text-dim); font-size: 0.8rem; margin-top: 4px; }
+  .result-card .abstract { font-size: 0.85rem; margin-top: 8px; color: var(--text-dim); }
+  .result-card .row { margin-top: 10px; }
+
+  .spinner {
+    display: inline-block;
+    width: 12px; height: 12px;
+    border: 2px solid var(--text-dim);
+    border-top-color: var(--supported);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    margin-right: 8px;
+    vertical-align: -2px;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">Academic RAG<small>Hybrid search · citation verification</small></div>
+    <div>
+      <h2>Indexed papers</h2>
+      <div id="paperList" class="paper-list">
+        <div class="empty-note">Loading…</div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="tabs">
+      <button class="tab active" data-tab="ask">Ask</button>
+      <button class="tab" data-tab="upload">Upload</button>
+      <button class="tab" data-tab="discover">Discover</button>
+    </div>
+
+    <!-- ASK -->
+    <section id="panel-ask" class="panel active">
+      <h1 class="page-title">Ask a verified question</h1>
+      <p class="subtitle">Every claim in the answer is checked against its cited source before you see it.</p>
+      <textarea id="askInput" rows="3" placeholder="What method does this paper propose?"></textarea>
+      <div class="row">
+        <button class="primary" id="askBtn">Ask</button>
+      </div>
+      <div id="askStatus" class="status-line"></div>
+      <div id="askError"></div>
+      <div id="ledger" class="ledger"></div>
+    </section>
+
+    <!-- UPLOAD -->
+    <section id="panel-upload" class="panel">
+      <h1 class="page-title">Upload a paper</h1>
+      <p class="subtitle">Parsed with GROBID: sections, bibliography, and in-text citations all extracted.</p>
+      <input type="file" id="fileInput" accept="application/pdf" />
+      <div class="row">
+        <button class="primary" id="uploadBtn">Upload &amp; index</button>
+      </div>
+      <div id="uploadStatus" class="status-line"></div>
+      <div id="uploadError"></div>
+      <div id="uploadResult"></div>
+    </section>
+
+    <!-- DISCOVER -->
+    <section id="panel-discover" class="panel">
+      <h1 class="page-title">Discover papers</h1>
+      <p class="subtitle">Free search across arXiv and Semantic Scholar — no upload needed to browse.</p>
+      <input type="text" id="discoverInput" placeholder="hybrid retrieval RAG" />
+      <div class="row">
+        <select id="discoverSource" style="max-width: 220px;">
+          <option value="both">arXiv + Semantic Scholar</option>
+          <option value="arxiv">arXiv only</option>
+          <option value="semantic_scholar">Semantic Scholar only</option>
+        </select>
+        <button class="primary" id="discoverBtn">Search</button>
+      </div>
+      <div id="discoverStatus" class="status-line"></div>
+      <div id="discoverError"></div>
+      <div id="discoverResults"></div>
+    </section>
+  </main>
+</div>
+
+<script>
+const API = "/api/v1";
+
+// ---- Tabs ----
+document.querySelectorAll(".tab").forEach(tab => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+    tab.classList.add("active");
+    document.getElementById(`panel-${tab.dataset.tab}`).classList.add("active");
+  });
+});
+
+function escapeHtml(str) {
+  const div = document.createElement("div");
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+function showError(elId, message) {
+  document.getElementById(elId).innerHTML =
+    `<div class="error-banner">${escapeHtml(message)}</div>`;
+}
+
+function clearError(elId) {
+  document.getElementById(elId).innerHTML = "";
+}
+
+// ---- Sidebar: paper list ----
+async function loadPapers() {
+  const list = document.getElementById("paperList");
+  try {
+    const res = await fetch(`${API}/documents`);
+    if (!res.ok) throw new Error("Could not load papers");
+    const data = await res.json();
+    if (!data.papers.length) {
+      list.innerHTML = `<div class="empty-note">No papers indexed yet — upload one to get started.</div>`;
+      return;
+    }
+    list.innerHTML = data.papers.map(p => `
+      <div class="paper-card">
+        <div class="title">${escapeHtml(p.title)}</div>
+        <div class="meta">${p.authors.slice(0,3).map(escapeHtml).join(", ")}${p.authors.length > 3 ? " et al." : ""} · ${p.num_references} refs</div>
+      </div>
+    `).join("");
+  } catch (e) {
+    list.innerHTML = `<div class="empty-note">Couldn't reach the API. Is the backend running?</div>`;
+  }
+}
+loadPapers();
+
+// ---- Ask ----
+const statusMap = {
+  SUPPORTED: "Supported",
+  CONTRADICTED: "Contradicted",
+  UNSUPPORTED: "Unsupported",
+  NO_CITATION: "No citation given",
+  CITATION_NOT_FOUND: "Citation not found",
+};
+
+document.getElementById("askBtn").addEventListener("click", async () => {
+  const question = document.getElementById("askInput").value.trim();
+  if (!question) return;
+
+  const btn = document.getElementById("askBtn");
+  const statusEl = document.getElementById("askStatus");
+  const ledger = document.getElementById("ledger");
+  clearError("askError");
+  ledger.innerHTML = "";
+  btn.disabled = true;
+  statusEl.innerHTML = `<span class="spinner"></span> Retrieving, reranking, generating, verifying…`;
+
+  try {
+    const res = await fetch(`${API}/query`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Something went wrong answering that.");
+
+    statusEl.textContent = `${data.num_supported}/${data.num_total} claims fully supported by their citations.`;
+
+    if (!data.claims.length) {
+      ledger.innerHTML = `<div class="empty-note">No answer could be formed from the indexed papers.</div>`;
+      return;
+    }
+
+    ledger.innerHTML = data.claims.map((claim, i) => {
+      const checksHtml = claim.citation_checks.map(c => `
+        <div>${escapeHtml(c.chunk_id)} — entail ${c.entailment_prob.toFixed(2)} · contradict ${c.contradiction_prob.toFixed(2)} · neutral ${c.neutral_prob.toFixed(2)}</div>
+      `).join("");
+
+      const markersHtml = claim.citations.length
+        ? claim.citations.map(cid => `<span class="citation-marker" data-target="score-${i}">${escapeHtml(cid)}</span>`).join("")
+        : `<span class="citation-marker" style="cursor:default;">no citation</span>`;
+
+      return `
+        <div class="claim ${claim.status}">
+          <div class="claim-rule"></div>
+          <div class="claim-body">
+            <span class="verdict-badge">${statusMap[claim.status] || claim.status}</span>
+            <div class="claim-text">${escapeHtml(claim.text)}</div>
+            <div class="citation-markers">${markersHtml}</div>
+            ${checksHtml ? `<div class="score-detail" id="score-${i}">${checksHtml}</div>` : ""}
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    ledger.querySelectorAll(".citation-marker[data-target]").forEach(marker => {
+      marker.addEventListener("click", () => {
+        document.getElementById(marker.dataset.target)?.classList.toggle("open");
+      });
+    });
+  } catch (e) {
+    statusEl.textContent = "";
+    showError("askError", e.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// ---- Upload ----
+document.getElementById("uploadBtn").addEventListener("click", async () => {
+  const fileInput = document.getElementById("fileInput");
+  const file = fileInput.files[0];
+  if (!file) return showError("uploadError", "Choose a PDF first.");
+
+  const btn = document.getElementById("uploadBtn");
+  const statusEl = document.getElementById("uploadStatus");
+  clearError("uploadError");
+  document.getElementById("uploadResult").innerHTML = "";
+  btn.disabled = true;
+  statusEl.innerHTML = `<span class="spinner"></span> Parsing with GROBID, embedding, and indexing — this can take a minute…`;
+
+  try {
+    const formData = new FormData();
+    formData.append("file", file);
+    const res = await fetch(`${API}/documents/upload`, { method: "POST", body: formData });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Upload failed.");
+
+    statusEl.textContent = "";
+    document.getElementById("uploadResult").innerHTML = `
+      <div class="result-card">
+        <div class="title">${escapeHtml(data.title)}</div>
+        <div class="meta">${data.authors.map(escapeHtml).join(", ")}</div>
+        <div class="meta">${data.num_chunks} chunks indexed · ${data.num_references} references extracted</div>
+      </div>
+    `;
+    loadPapers();
+  } catch (e) {
+    statusEl.textContent = "";
+    showError("uploadError", e.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// ---- Discover ----
+document.getElementById("discoverBtn").addEventListener("click", async () => {
+  const query = document.getElementById("discoverInput").value.trim();
+  if (!query) return;
+  const source = document.getElementById("discoverSource").value;
+
+  const btn = document.getElementById("discoverBtn");
+  const statusEl = document.getElementById("discoverStatus");
+  const results = document.getElementById("discoverResults");
+  clearError("discoverError");
+  results.innerHTML = "";
+  btn.disabled = true;
+  statusEl.innerHTML = `<span class="spinner"></span> Searching…`;
+
+  try {
+    const res = await fetch(`${API}/external/search`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query, source, max_results: 10 }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Search failed.");
+
+    statusEl.textContent = `${data.results.length} results`;
+
+    if (!data.results.length) {
+      results.innerHTML = `<div class="empty-note">No results. Try a different query.</div>`;
+      return;
+    }
+
+    results.innerHTML = data.results.map((r, i) => `
+      <div class="result-card">
+        <div class="title">${escapeHtml(r.title)}</div>
+        <div class="meta">${r.authors.slice(0,3).map(escapeHtml).join(", ")}${r.authors.length > 3 ? " et al." : ""} ${r.year ? "· " + r.year : ""} · ${r.source}</div>
+        ${r.abstract ? `<div class="abstract">${escapeHtml(r.abstract.slice(0, 220))}${r.abstract.length > 220 ? "…" : ""}</div>` : ""}
+        <div class="row">
+          ${r.pdf_url
+            ? `<button class="secondary" data-idx="${i}">Import &amp; index</button>`
+            : `<span class="meta">No open-access PDF available</span>`}
+        </div>
+      </div>
+    `).join("");
+
+    results.querySelectorAll("button[data-idx]").forEach(btnEl => {
+      btnEl.addEventListener("click", async () => {
+        const r = data.results[btnEl.dataset.idx];
+        btnEl.disabled = true;
+        btnEl.textContent = "Importing…";
+        try {
+          const impRes = await fetch(`${API}/documents/import-external`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ source: r.source, external_id: r.external_id, pdf_url: r.pdf_url }),
+          });
+          const impData = await impRes.json();
+          if (!impRes.ok) throw new Error(impData.detail || "Import failed.");
+          btnEl.textContent = "Imported ✓";
+          loadPapers();
+        } catch (e) {
+          btnEl.disabled = false;
+          btnEl.textContent = "Import & index";
+          showError("discoverError", e.message);
+        }
+      });
+    });
+  } catch (e) {
+    statusEl.textContent = "";
+    showError("discoverError", e.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+</script>
+
+</body>
+</html>

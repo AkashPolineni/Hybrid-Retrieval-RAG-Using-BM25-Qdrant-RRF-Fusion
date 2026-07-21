@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <id>http://arxiv.org/abs/2101.00001v1</id>
+    <published>2021-01-01T00:00:00Z</published>
+    <title>  A Fictional Paper About Hybrid Retrieval  </title>
+    <summary>  This is a sample abstract for testing arXiv parsing.  </summary>
+    <author><name>Ada Example</name></author>
+    <author><name>Bo Sample</name></author>
+    <link href="http://arxiv.org/abs/2101.00001v1" rel="alternate" type="text/html"/>
+    <link title="pdf" href="http://arxiv.org/pdf/2101.00001v1" rel="related" type="application/pdf"/>
+  </entry>
+</feed>

@@ -41,10 +41,6 @@ Every component runs locally. There is no dependency on a paid inference API or 
 
 ## Screenshots
 
-**Ask** — claim-by-claim answers, each with a verification verdict and the entailment/contradiction scores behind it.
-
-![Ask tab](docs/screenshots/ask.png)
-
 **Upload** — index a PDF; GROBID extracts sections, bibliography, and in-text citations.
 
 ![Upload tab](docs/screenshots/upload.png)
@@ -52,6 +48,9 @@ Every component runs locally. There is no dependency on a paid inference API or 
 **Discover** — free search across arXiv and Semantic Scholar for papers not yet indexed.
 
 ![Discover tab](docs/screenshots/discover.png)
+
+**Result** — Final output of the intended repo
+![Result tab](docs/screenshots/result.png)
 
 ## Running it
 

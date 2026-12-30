@@ -20,9 +20,13 @@ jobs:
         run: |
           pip install -r requirements-dev.txt
 
+      - name: Lint
+        run: |
+          ruff check .
+
       - name: Run offline tests
         run: |
-          python -m pytest tests/test_offline_logic.py -v
+          python -m pytest -v
         # Note: this only runs the tests that don't need GROBID/Qdrant/Ollama
         # running. Full integration tests need those services up (see
         # docker-compose.yml) and aren't run in CI by default.

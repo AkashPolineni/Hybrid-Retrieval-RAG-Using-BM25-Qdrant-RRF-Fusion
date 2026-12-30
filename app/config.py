@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     grobid_url: str = "http://localhost:8070"
     grobid_timeout_s: int = 180
 
+    # ---- Uploads and downloads -------------------------------------------------
+    max_upload_mb: int = 50
+
     # ---- Embedding / reranking / verification models (all local, free) --------
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     embedding_dim: int = 384

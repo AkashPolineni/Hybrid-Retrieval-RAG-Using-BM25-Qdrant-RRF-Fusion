@@ -8,6 +8,7 @@ citation-graph features.
 from __future__ import annotations
 
 import re
+import textwrap
 from dataclasses import dataclass, field
 
 from app.core.pdf_parsing import ParsedPaper, Section
@@ -43,6 +44,12 @@ def _split_sentences(text: str) -> list[str]:
     return [p.strip() for p in parts if p.strip()]
 
 
+def _split_long_sentence(sentence: str, max_chars: int) -> list[str]:
+    """Break a "sentence" that can't fit in one chunk (tables, code, text with
+    no punctuation) at word boundaries."""
+    return textwrap.wrap(sentence, max_chars, break_on_hyphens=False)
+
+
 def chunk_section(
     heading: str,
     paragraphs: list[str],
@@ -51,37 +58,49 @@ def chunk_section(
     overlap_chars: int,
 ) -> list[tuple[str, list[str]]]:
     """
-    Pack paragraphs (each with its own cited-ref list) into chunks.
+    Pack paragraphs (each with its own cited-ref list) into chunks of at most
+    chunk_size_chars.
     Returns [(chunk_text, union_of_cited_refs_in_that_chunk), ...].
+
+    Refs are known per paragraph, not per sentence, so every chunk holding any
+    part of a paragraph gets all of that paragraph's refs.
     """
     chunks: list[tuple[str, list[str]]] = []
-    current_parts: list[str] = []
-    current_refs: set[str] = set()
+    # Each sentence keeps its paragraph's refs, so refs always follow the text,
+    # including the sentences repeated as overlap in the next chunk.
+    current: list[tuple[str, list[str]]] = []
     current_len = 0
 
     def flush():
-        if current_parts:
-            chunks.append((" ".join(current_parts), sorted(current_refs)))
+        if current:
+            refs = {ref for _, sentence_refs in current for ref in sentence_refs}
+            chunks.append((" ".join(s for s, _ in current), sorted(refs)))
 
-    for para, refs in zip(paragraphs, paragraph_refs):
-        sentences = _split_sentences(para)
+    for para, refs in zip(paragraphs, paragraph_refs, strict=True):
+        sentences = [
+            piece
+            for sent in _split_sentences(para)
+            for piece in _split_long_sentence(sent, chunk_size_chars)
+        ]
         for sent in sentences:
-            if current_len + len(sent) + 1 > chunk_size_chars and current_parts:
+            if current_len + len(sent) > chunk_size_chars and current:
                 flush()
                 # overlap: carry the tail forward
                 overlap_len = 0
                 back = []
-                for s in reversed(current_parts):
+                for item in reversed(current):
                     if overlap_len >= overlap_chars:
                         break
-                    back.insert(0, s)
-                    overlap_len += len(s)
-                current_parts = back
-                current_len = sum(len(s) + 1 for s in current_parts)
-                current_refs = set()
-            current_parts.append(sent)
+                    back.insert(0, item)
+                    overlap_len += len(item[0]) + 1
+                # ...but never so much that the new sentence no longer fits
+                while back and overlap_len + len(sent) > chunk_size_chars:
+                    dropped, _ = back.pop(0)
+                    overlap_len -= len(dropped) + 1
+                current = back
+                current_len = overlap_len
+            current.append((sent, refs))
             current_len += len(sent) + 1
-        current_refs.update(refs)
 
     flush()
     return chunks

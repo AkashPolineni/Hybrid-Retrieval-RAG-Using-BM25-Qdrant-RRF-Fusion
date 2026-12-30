@@ -5,7 +5,6 @@ from dataclasses import dataclass, field
 from enum import Enum
 
 import numpy as np
-from sentence_transformers import CrossEncoder
 
 
 class VerificationStatus(str, Enum):
@@ -29,6 +28,8 @@ class ClaimVerification:
     claim_text: str
     status: VerificationStatus
     citation_checks: list[CitationCheck] = field(default_factory=list)
+    # cited chunk_ids that were not among the retrieved chunks
+    missing_citations: list[str] = field(default_factory=list)
 
 
 def _softmax(x: np.ndarray) -> np.ndarray:
@@ -38,6 +39,8 @@ def _softmax(x: np.ndarray) -> np.ndarray:
 
 class NLIVerifier:
     def __init__(self, model_name: str):
+        from sentence_transformers import CrossEncoder  # lazy: see embeddings.get_embedder
+
         self.model = CrossEncoder(model_name)
 
     def _predict_probs(self, pairs: list[tuple[str, str]]) -> np.ndarray:
@@ -83,10 +86,13 @@ class NLIVerifier:
                 continue
 
             checks = checks_by_claim[ci]
+            missing = [cid for cid in claim.citations if cid not in chunk_lookup]
             if not checks:
                 results.append(
                     ClaimVerification(
-                        claim_text=claim.text, status=VerificationStatus.CITATION_NOT_FOUND
+                        claim_text=claim.text,
+                        status=VerificationStatus.CITATION_NOT_FOUND,
+                        missing_citations=missing,
                     )
                 )
                 continue
@@ -96,13 +102,21 @@ class NLIVerifier:
 
             if worst_contradiction >= contradiction_threshold:
                 status = VerificationStatus.CONTRADICTED
+            elif missing:
+                # One good citation must not hide an invented one.
+                status = VerificationStatus.CITATION_NOT_FOUND
             elif best.entailment_prob >= entailment_threshold:
                 status = VerificationStatus.SUPPORTED
             else:
                 status = VerificationStatus.UNSUPPORTED
 
             results.append(
-                ClaimVerification(claim_text=claim.text, status=status, citation_checks=checks)
+                ClaimVerification(
+                    claim_text=claim.text,
+                    status=status,
+                    citation_checks=checks,
+                    missing_citations=missing,
+                )
             )
 
         return results

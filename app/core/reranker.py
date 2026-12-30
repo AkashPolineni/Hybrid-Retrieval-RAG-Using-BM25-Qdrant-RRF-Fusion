@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sentence_transformers import CrossEncoder
-
 
 @dataclass
 class RerankedChunk:
@@ -19,6 +17,8 @@ class RerankedChunk:
 
 class Reranker:
     def __init__(self, model_name: str):
+        from sentence_transformers import CrossEncoder  # lazy: see embeddings.get_embedder
+
         self.model = CrossEncoder(model_name)
 
     def rerank(self, query: str, candidates: list[dict], top_k: int) -> list[RerankedChunk]:

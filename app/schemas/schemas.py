@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class IngestResponse(BaseModel):
@@ -9,6 +9,7 @@ class IngestResponse(BaseModel):
     authors: list[str]
     num_chunks: int
     num_references: int
+    already_indexed: bool = False  # True if this exact file was uploaded before
 
 
 class RetrievedChunkOut(BaseModel):
@@ -22,7 +23,7 @@ class RetrievedChunkOut(BaseModel):
 
 class SearchRequest(BaseModel):
     query: str
-    top_k: int = 5
+    top_k: int = Field(default=5, ge=1)
 
 
 class SearchResponse(BaseModel):
@@ -42,6 +43,7 @@ class ClaimOut(BaseModel):
     citations: list[str]
     status: str
     citation_checks: list[CitationCheckOut]
+    missing_citations: list[str] = []
 
 
 class QueryRequest(BaseModel):

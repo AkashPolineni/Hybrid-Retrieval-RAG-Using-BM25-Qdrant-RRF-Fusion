@@ -57,6 +57,15 @@ def _extract_json(raw: str) -> dict:
     return json.loads(cleaned)
 
 
+def _clean_citations(value) -> list[str]:
+    """Models sometimes return null or a bare string instead of a list, and
+    sometimes repeat an id or keep the [brackets] used in the prompt."""
+    if isinstance(value, str):
+        value = [value]
+    ids = [str(v).strip().strip("[]") for v in value or []]
+    return list(dict.fromkeys(i for i in ids if i))
+
+
 def generate_answer(
     question: str,
     context_chunks: list[dict],
@@ -86,10 +95,10 @@ def generate_answer(
     try:
         parsed = _extract_json(raw_content)
         claims = [
-            Claim(text=c["text"], citations=c.get("citations", []))
+            Claim(text=c["text"], citations=_clean_citations(c.get("citations")))
             for c in parsed.get("claims", [])
         ]
-    except (json.JSONDecodeError, KeyError, TypeError) as e:
+    except (json.JSONDecodeError, KeyError, TypeError, AttributeError) as e:
         raise ValueError(
             f"Model did not return valid structured JSON: {e}\nRaw output:\n{raw_content}"
         ) from e

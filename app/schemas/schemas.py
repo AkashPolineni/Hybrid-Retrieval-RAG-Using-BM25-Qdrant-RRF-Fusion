@@ -9,6 +9,7 @@ class IngestResponse(BaseModel):
     authors: list[str]
     num_chunks: int
     num_references: int
+    already_indexed: bool = False  # True if this exact file was uploaded before
 
 
 class RetrievedChunkOut(BaseModel):

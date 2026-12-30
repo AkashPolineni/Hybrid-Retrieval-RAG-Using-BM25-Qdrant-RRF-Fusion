@@ -549,7 +549,7 @@ document.getElementById("uploadBtn").addEventListener("click", async () => {
       <div class="result-card">
         <div class="title">${escapeHtml(data.title)}</div>
         <div class="meta">${data.authors.map(escapeHtml).join(", ")}</div>
-        <div class="meta">${data.num_chunks} chunks indexed · ${data.num_references} references extracted</div>
+        <div class="meta">${data.already_indexed ? "Already in your library · " : ""}${data.num_chunks} chunks indexed · ${data.num_references} references extracted</div>
       </div>
     `;
     loadPapers();

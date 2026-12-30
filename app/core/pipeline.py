@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import hashlib
+import logging
+import threading
 import time
-import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -13,13 +15,20 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.core import embeddings, fusion, generation, parsers, vector_store, web_search
 from app.core.bm25_index import BM25Store
-from app.core.chunking import build_chunks_from_paper
+from app.core.chunking import Chunk, build_chunks_from_paper
+from app.core.pdf_parsing import ParsedPaper
 from app.core.reranker import RerankedChunk, Reranker
 from app.core.verification import NLIVerifier
 from app.db.models import Paper, PaperReference
 
 if TYPE_CHECKING:
     from sentence_transformers import SentenceTransformer
+
+logger = logging.getLogger(__name__)
+
+
+class DocumentTooLargeError(ValueError):
+    pass
 
 
 class ModelRegistry:
@@ -34,6 +43,7 @@ class ModelRegistry:
         self.qdrant: QdrantClient = vector_store.get_client(settings.qdrant_host, settings.qdrant_port)
         vector_store.ensure_collection(self.qdrant, settings.qdrant_collection, settings.embedding_dim)
         self.bm25 = BM25Store(settings.bm25_index_path)
+        self.ingest_lock = threading.Lock()
 
 
 # ---------------------------------------------------------------------------
@@ -48,38 +58,56 @@ def ingest_document_bytes(
     external_source: str | None = None,
     external_id: str | None = None,
 ) -> dict:
-    paper = parsers.parse_document(data, filename, settings)
+    # The id comes from the content, so the same file always maps to the same
+    # document, whatever it is called.
+    doc_id = f"doc-{hashlib.sha256(data).hexdigest()[:16]}"
+    if db.get(Paper, doc_id):
+        return _ingest_result(db, models, doc_id, already_indexed=True)
 
-    doc_id = f"doc-{uuid.uuid4().hex[:12]}"
+    paper = parsers.parse_document(data, filename, settings)
     chunks = build_chunks_from_paper(doc_id, paper, settings.chunk_size_chars, settings.chunk_overlap_chars)
     if not chunks:
         raise ValueError(f"No extractable text found in {filename}.")
+    embs = embeddings.embed_texts(models.embedder, [c.text for c in chunks])
 
-    # --- Dense index ---
-    chunk_texts = [c.text for c in chunks]
-    embs = embeddings.embed_texts(models.embedder, chunk_texts)
-    payloads = [
-        {"doc_id": c.doc_id, "source": c.source, "section": c.section, "text": c.text, "cited_refs": c.cited_refs}
-        for c in chunks
-    ]
-    vector_store.upsert_chunks(
-        models.qdrant, settings.qdrant_collection, [c.chunk_id for c in chunks], embs, payloads
+    # Parsing and embedding are slow and only touch local variables, so only
+    # the writes are locked. Checking again inside the lock stops two
+    # simultaneous uploads of one file from both writing it.
+    with models.ingest_lock:
+        if db.get(Paper, doc_id):
+            return _ingest_result(db, models, doc_id, already_indexed=True)
+        try:
+            _add_paper_rows(db, doc_id, paper, filename, external_source, external_id)
+            db.flush()  # surface SQL errors before touching the search indexes
+            _add_to_indexes(models, settings, chunks, embs)
+            db.commit()
+        except Exception:
+            db.rollback()
+            _remove_from_indexes(models, settings, doc_id)
+            raise
+    return _ingest_result(db, models, doc_id, already_indexed=False)
+
+
+def _add_paper_rows(
+    db: Session,
+    doc_id: str,
+    paper: ParsedPaper,
+    filename: str,
+    external_source: str | None,
+    external_id: str | None,
+) -> None:
+    """Metadata / citation graph."""
+    db.add(
+        Paper(
+            doc_id=doc_id,
+            title=paper.title,
+            authors=paper.authors,
+            abstract=paper.abstract,
+            source_filename=filename,
+            external_source=external_source,
+            external_id=external_id,
+        )
     )
-
-    # --- Sparse index ---
-    models.bm25.upsert_chunks([c.chunk_id for c in chunks], chunk_texts)
-
-    # --- Metadata / citation graph ---
-    db_paper = Paper(
-        doc_id=doc_id,
-        title=paper.title,
-        authors=paper.authors,
-        abstract=paper.abstract,
-        source_filename=filename,
-        external_source=external_source,
-        external_id=external_id,
-    )
-    db.add(db_paper)
     for ref_id, ref in paper.references.items():
         db.add(
             PaperReference(
@@ -92,14 +120,42 @@ def ingest_document_bytes(
                 doi=ref.doi,
             )
         )
-    db.commit()
 
+
+def _add_to_indexes(models: ModelRegistry, settings: Settings, chunks: list[Chunk], embs) -> None:
+    chunk_ids = [c.chunk_id for c in chunks]
+    payloads = [
+        {"doc_id": c.doc_id, "source": c.source, "section": c.section, "text": c.text, "cited_refs": c.cited_refs}
+        for c in chunks
+    ]
+    vector_store.upsert_chunks(models.qdrant, settings.qdrant_collection, chunk_ids, embs, payloads)
+    models.bm25.upsert_chunks(chunk_ids, [c.text for c in chunks])
+
+
+def _remove_from_indexes(models: ModelRegistry, settings: Settings, doc_id: str) -> None:
+    """Undo a half-finished ingestion. Qdrant, BM25 and SQL share no
+    transaction, so this is a best effort: a failure here is logged rather
+    than raised, to keep the original error visible. Uploading the file again
+    overwrites any leftovers, because chunk ids are derived from its content."""
+    try:
+        vector_store.delete_document(models.qdrant, settings.qdrant_collection, doc_id)
+    except Exception:
+        logger.exception("Could not remove %s from Qdrant", doc_id)
+    try:
+        models.bm25.delete_document(doc_id)
+    except Exception:
+        logger.exception("Could not remove %s from the BM25 index", doc_id)
+
+
+def _ingest_result(db: Session, models: ModelRegistry, doc_id: str, already_indexed: bool) -> dict:
+    paper = db.get(Paper, doc_id)
     return {
         "doc_id": doc_id,
         "title": paper.title,
-        "authors": paper.authors,
-        "num_chunks": len(chunks),
+        "authors": paper.authors or [],
+        "num_chunks": models.bm25.count_document(doc_id),
         "num_references": len(paper.references),
+        "already_indexed": already_indexed,
     }
 
 
@@ -112,11 +168,23 @@ def ingest_from_url(
     external_source: str,
     external_id: str,
 ) -> dict:
-    resp = requests.get(pdf_url, timeout=60)
-    resp.raise_for_status()
+    data = _download(pdf_url, settings.max_upload_mb * 1024 * 1024)
     return ingest_document_bytes(
-        resp.content, filename, models, settings, db, external_source=external_source, external_id=external_id
+        data, filename, models, settings, db, external_source=external_source, external_id=external_id
     )
+
+
+def _download(url: str, max_bytes: int) -> bytes:
+    """Stream the file so an oversized one is dropped at the limit instead of
+    being read into memory first."""
+    data = bytearray()
+    with requests.get(url, timeout=60, stream=True) as resp:
+        resp.raise_for_status()
+        for block in resp.iter_content(chunk_size=64 * 1024):
+            data.extend(block)
+            if len(data) > max_bytes:
+                raise DocumentTooLargeError(f"File is larger than {max_bytes // (1024 * 1024)} MB.")
+    return bytes(data)
 
 
 # ---------------------------------------------------------------------------

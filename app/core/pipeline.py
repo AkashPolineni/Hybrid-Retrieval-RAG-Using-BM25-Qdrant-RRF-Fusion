@@ -201,6 +201,15 @@ class RetrievalStages:
     reranked: list[RerankedChunk]
     timings_ms: dict[str, float]
 
+    def rankings(self) -> dict[str, list[str]]:
+        """chunk_ids, best first, for each method compared in evals/."""
+        return {
+            "BM25": [chunk_id for chunk_id, _ in self.bm25],
+            "Dense": [chunk_id for chunk_id, _ in self.dense],
+            "RRF": [f.chunk_id for f in self.fused],
+            "RRF + reranker": [r.chunk_id for r in self.reranked],
+        }
+
 
 @contextmanager
 def _timed(timings_ms: dict[str, float], stage: str):

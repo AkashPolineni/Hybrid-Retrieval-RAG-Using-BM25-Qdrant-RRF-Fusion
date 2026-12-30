@@ -1,0 +1,14 @@
+line-length = 120
+target-version = "py311"
+
+[lint]
+select = ["E", "F", "I", "B"]
+ignore = ["B905"]  # zip() without strict= is fine where both lists come from the same place
+
+[lint.flake8-bugbear]
+# FastAPI's documented way of declaring dependencies
+extend-immutable-calls = ["fastapi.Depends"]
+
+[lint.per-file-ignores]
+"tests/test_offline_logic.py" = ["E402"]  # sys.path is set before the imports
+"tests/conftest.py" = ["E402"]  # DATABASE_URL is set before the imports

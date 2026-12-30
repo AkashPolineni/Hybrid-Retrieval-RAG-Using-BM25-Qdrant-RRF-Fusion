@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import uuid
+from typing import TYPE_CHECKING
 
 import requests
 from qdrant_client import QdrantClient
-from sentence_transformers import CrossEncoder, SentenceTransformer
 from sqlalchemy.orm import Session
 
 from app.config import Settings
@@ -14,6 +14,9 @@ from app.core.chunking import build_chunks_from_paper
 from app.core.reranker import Reranker
 from app.core.verification import NLIVerifier
 from app.db.models import Paper, PaperReference
+
+if TYPE_CHECKING:
+    from sentence_transformers import SentenceTransformer
 
 
 class ModelRegistry:

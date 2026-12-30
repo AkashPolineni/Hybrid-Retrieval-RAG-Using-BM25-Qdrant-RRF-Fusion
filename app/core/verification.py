@@ -5,7 +5,6 @@ from dataclasses import dataclass, field
 from enum import Enum
 
 import numpy as np
-from sentence_transformers import CrossEncoder
 
 
 class VerificationStatus(str, Enum):
@@ -38,6 +37,8 @@ def _softmax(x: np.ndarray) -> np.ndarray:
 
 class NLIVerifier:
     def __init__(self, model_name: str):
+        from sentence_transformers import CrossEncoder  # lazy: see embeddings.get_embedder
+
         self.model = CrossEncoder(model_name)
 
     def _predict_probs(self, pairs: list[tuple[str, str]]) -> np.ndarray:

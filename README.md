@@ -30,7 +30,7 @@ Question ──▶ embed ──▶ Reciprocal Rank Fusion ───────�
 | Stage | Tool | Why |
 |---|---|---|
 | PDF and citation parsing | GROBID | Purpose-built for academic paper structure; resolves in-text citation markers to bibliography entries, not just raw text extraction |
-| Text parsing | Built-in parsers | Plain text becomes one section; Markdown headings become sections. Neither has citation metadata |
+| Text parsing | Built-in parsers | Plain text becomes one section; Markdown `#` headings become sections. Neither has citation metadata |
 | Lexical search | BM25 (in-process) | Catches exact term/entity matches dense embeddings miss |
 | Dense search | Qdrant + sentence-transformers | Catches semantic matches BM25 misses |
 | Fusion | Reciprocal Rank Fusion | Merges two rankings on incompatible score scales without normalization |

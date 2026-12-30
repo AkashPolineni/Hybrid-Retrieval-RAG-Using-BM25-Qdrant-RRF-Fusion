@@ -61,7 +61,9 @@ class MarkdownParser:
     extensions = (".md", ".markdown")
 
     _heading = re.compile(r"^ {0,3}(#{1,6})\s+(.+?)(?:\s+#+)?\s*$")
-    _fence = re.compile(r"^ {0,3}(```|~~~)")
+    # Group 1 is the marker, group 2 the rest of the line. "```code```" on one
+    # line is inline code, so nothing after a ``` marker may contain a backtick.
+    _fence = re.compile(r"^ {0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)$")
 
     def parse(self, data: bytes, filename: str) -> ParsedPaper:
         title = None
@@ -73,7 +75,7 @@ class MarkdownParser:
             fence = self._fence.match(line)
             if fence and open_fence is None:
                 open_fence = fence.group(1)
-            elif fence and fence.group(1) == open_fence:
+            elif fence and fence.group(1).startswith(open_fence) and not fence.group(2).strip():
                 open_fence = None
 
             # "# comment" inside a code block is not a heading

@@ -5,7 +5,7 @@ import pytest
 from app.config import Settings
 from app.core import pdf_parsing, pipeline
 from app.core.chunking import build_chunks_from_paper
-from app.core.parsers import UnsupportedDocumentError, parse_document
+from app.core.parsers import MarkdownParser, UnsupportedDocumentError, parse_document
 
 FIXTURE_TEI = Path(__file__).parent / "fixtures" / "sample_grobid_tei.xml"
 
@@ -98,3 +98,16 @@ def test_markdown_document_is_searchable_after_ingestion(models, settings, db):
 def test_document_with_no_text_is_rejected(models, settings, db):
     with pytest.raises(ValueError, match="No extractable text"):
         pipeline.ingest_document_bytes(b"  \n\n ", "empty.txt", models, settings, db)
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "```pip install x```",  # inline code on its own line, not a fence
+        "````md\n```\n# not a heading\n```\n````",  # shorter fence inside a longer one
+        "```\n```python\n# not a heading\n```",  # a closing fence has no language
+    ],
+)
+def test_headings_after_unusual_code_blocks_are_found(code):
+    paper = MarkdownParser().parse(f"# A\n\n{code}\n\n## B\n\ntext\n".encode(), "a.md")
+    assert [s.heading for s in paper.sections] == ["A", "B"]

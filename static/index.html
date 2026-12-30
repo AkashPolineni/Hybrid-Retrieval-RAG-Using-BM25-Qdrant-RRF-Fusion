@@ -370,9 +370,9 @@
 
     <!-- UPLOAD -->
     <section id="panel-upload" class="panel">
-      <h1 class="page-title">Upload a paper</h1>
-      <p class="subtitle">Parsed with GROBID: sections, bibliography, and in-text citations all extracted.</p>
-      <input type="file" id="fileInput" accept="application/pdf" />
+      <h1 class="page-title">Upload a document</h1>
+      <p class="subtitle">PDFs are parsed with GROBID: sections, bibliography, and in-text citations all extracted. Plain text and Markdown files are indexed directly.</p>
+      <input type="file" id="fileInput" accept=".pdf,.txt,.md,.markdown" />
       <div class="row">
         <button class="primary" id="uploadBtn">Upload &amp; index</button>
       </div>
@@ -528,14 +528,14 @@ document.getElementById("askBtn").addEventListener("click", async () => {
 document.getElementById("uploadBtn").addEventListener("click", async () => {
   const fileInput = document.getElementById("fileInput");
   const file = fileInput.files[0];
-  if (!file) return showError("uploadError", "Choose a PDF first.");
+  if (!file) return showError("uploadError", "Choose a file first.");
 
   const btn = document.getElementById("uploadBtn");
   const statusEl = document.getElementById("uploadStatus");
   clearError("uploadError");
   document.getElementById("uploadResult").innerHTML = "";
   btn.disabled = true;
-  statusEl.innerHTML = `<span class="spinner"></span> Parsing with GROBID, embedding, and indexing — this can take a minute…`;
+  statusEl.innerHTML = `<span class="spinner"></span> Parsing, embedding, and indexing — this can take a minute…`;
 
   try {
     const formData = new FormData();

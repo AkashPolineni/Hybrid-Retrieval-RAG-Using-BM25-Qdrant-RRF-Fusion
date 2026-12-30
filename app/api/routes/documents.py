@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.core import pipeline
+from app.core.parsers import UnsupportedDocumentError
 from app.core.pdf_parsing import GrobidUnavailableError
 from app.db.models import Paper, PaperReference
 from app.db.session import get_db
@@ -39,11 +40,13 @@ async def upload_document(
     models: pipeline.ModelRegistry = Depends(get_models),
     db: Session = Depends(get_db),
 ):
-    pdf_bytes = await file.read()
+    data = await file.read()
     try:
-        result = pipeline.ingest_pdf_bytes(pdf_bytes, file.filename, models, settings, db)
+        result = pipeline.ingest_document_bytes(data, file.filename or "", models, settings, db)
     except GrobidUnavailableError as e:
         raise HTTPException(status_code=503, detail=str(e)) from e
+    except UnsupportedDocumentError as e:
+        raise HTTPException(status_code=415, detail=str(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
     return IngestResponse(**result)
@@ -63,6 +66,8 @@ def import_external(
         )
     except GrobidUnavailableError as e:
         raise HTTPException(status_code=503, detail=str(e)) from e
+    except UnsupportedDocumentError as e:
+        raise HTTPException(status_code=415, detail=str(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
     return IngestResponse(**result)

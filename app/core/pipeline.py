@@ -11,7 +11,7 @@ from qdrant_client import QdrantClient
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.core import embeddings, fusion, generation, pdf_parsing, vector_store, web_search
+from app.core import embeddings, fusion, generation, parsers, vector_store, web_search
 from app.core.bm25_index import BM25Store
 from app.core.chunking import build_chunks_from_paper
 from app.core.reranker import RerankedChunk, Reranker
@@ -39,8 +39,8 @@ class ModelRegistry:
 # ---------------------------------------------------------------------------
 # Ingestion
 # ---------------------------------------------------------------------------
-def ingest_pdf_bytes(
-    pdf_bytes: bytes,
+def ingest_document_bytes(
+    data: bytes,
     filename: str,
     models: ModelRegistry,
     settings: Settings,
@@ -48,12 +48,12 @@ def ingest_pdf_bytes(
     external_source: str | None = None,
     external_id: str | None = None,
 ) -> dict:
-    paper = pdf_parsing.parse_pdf(pdf_bytes, filename, settings.grobid_url, settings.grobid_timeout_s)
+    paper = parsers.parse_document(data, filename, settings)
 
     doc_id = f"doc-{uuid.uuid4().hex[:12]}"
     chunks = build_chunks_from_paper(doc_id, paper, settings.chunk_size_chars, settings.chunk_overlap_chars)
     if not chunks:
-        raise ValueError("GROBID returned no extractable text for this PDF.")
+        raise ValueError(f"No extractable text found in {filename}.")
 
     # --- Dense index ---
     chunk_texts = [c.text for c in chunks]
@@ -114,7 +114,7 @@ def ingest_from_url(
 ) -> dict:
     resp = requests.get(pdf_url, timeout=60)
     resp.raise_for_status()
-    return ingest_pdf_bytes(
+    return ingest_document_bytes(
         resp.content, filename, models, settings, db, external_source=external_source, external_id=external_id
     )
 

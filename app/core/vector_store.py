@@ -26,6 +26,11 @@ def ensure_collection(client: QdrantClient, collection: str, dim: int) -> None:
         )
 
 
+# Qdrant rejects request bodies over 32 MB by default, and a point with a
+# 384-number vector takes about 9 KB of JSON, so points are sent in batches.
+UPSERT_BATCH_SIZE = 256
+
+
 def _chunk_id_to_point_id(chunk_id: str) -> str:
     # Qdrant point IDs must be UUIDs or unsigned ints; derive a stable UUID
     # from the chunk_id so re-upserting the same chunk overwrites it.
@@ -47,7 +52,8 @@ def upsert_chunks(
         )
         for cid, emb, payload in zip(chunk_ids, embeddings, payloads)
     ]
-    client.upsert(collection_name=collection, points=points)
+    for start in range(0, len(points), UPSERT_BATCH_SIZE):
+        client.upsert(collection_name=collection, points=points[start : start + UPSERT_BATCH_SIZE])
 
 
 def dense_search(
@@ -84,12 +90,18 @@ def fetch_chunks(client: QdrantClient, collection: str, chunk_ids: list[str]) ->
     ]
 
 
+def _document_filter(doc_id: str) -> qmodels.Filter:
+    return qmodels.Filter(
+        must=[qmodels.FieldCondition(key="doc_id", match=qmodels.MatchValue(value=doc_id))]
+    )
+
+
+def count_document(client: QdrantClient, collection: str, doc_id: str) -> int:
+    return client.count(collection_name=collection, count_filter=_document_filter(doc_id)).count
+
+
 def delete_document(client: QdrantClient, collection: str, doc_id: str) -> None:
     client.delete(
         collection_name=collection,
-        points_selector=qmodels.FilterSelector(
-            filter=qmodels.Filter(
-                must=[qmodels.FieldCondition(key="doc_id", match=qmodels.MatchValue(value=doc_id))]
-            )
-        ),
+        points_selector=qmodels.FilterSelector(filter=_document_filter(doc_id)),
     )

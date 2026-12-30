@@ -55,3 +55,18 @@ def test_stages_and_timings_are_reported(indexed, settings):
 
 def test_search_on_an_empty_index_returns_nothing(models, settings):
     assert pipeline.hybrid_search_and_rerank("anything", models, settings, top_k=5) == []
+
+
+def test_large_documents_are_sent_to_qdrant_in_batches(models, settings, monkeypatch):
+    # One request for a 2-3 MB text file would exceed Qdrant's 32 MB limit.
+    sizes = []
+    real_upsert = models.qdrant.upsert
+
+    def recording_upsert(**kwargs):
+        sizes.append(len(kwargs["points"]))
+        return real_upsert(**kwargs)
+
+    monkeypatch.setattr(models.qdrant, "upsert", recording_upsert)
+    _index(models, settings, {f"doc-{i:04d}": f"text {i}" for i in range(600)})
+    assert sizes == [256, 256, 88]
+    assert models.qdrant.count(settings.qdrant_collection).count == 600

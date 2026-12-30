@@ -61,7 +61,7 @@ def ingest_document_bytes(
     # The id comes from the content, so the same file always maps to the same
     # document, whatever it is called.
     doc_id = f"doc-{hashlib.sha256(data).hexdigest()[:16]}"
-    if db.get(Paper, doc_id):
+    if _is_indexed(models, settings, db, doc_id):
         return _ingest_result(db, models, doc_id, already_indexed=True)
 
     paper = parsers.parse_document(data, filename, settings)
@@ -74,9 +74,10 @@ def ingest_document_bytes(
     # the writes are locked. Checking again inside the lock stops two
     # simultaneous uploads of one file from both writing it.
     with models.ingest_lock:
-        if db.get(Paper, doc_id):
+        if _is_indexed(models, settings, db, doc_id):
             return _ingest_result(db, models, doc_id, already_indexed=True)
         try:
+            _remove_incomplete(models, settings, db, doc_id)
             _add_paper_rows(db, doc_id, paper, filename, external_source, external_id)
             db.flush()  # surface SQL errors before touching the search indexes
             _add_to_indexes(models, settings, chunks, embs)
@@ -86,6 +87,31 @@ def ingest_document_bytes(
             _remove_from_indexes(models, settings, doc_id)
             raise
     return _ingest_result(db, models, doc_id, already_indexed=False)
+
+
+def _is_indexed(models: ModelRegistry, settings: Settings, db: Session, doc_id: str) -> bool:
+    """True only if all three stores hold the document. The SQL row alone is
+    not enough: the Qdrant volume or the BM25 file can be lost separately, and
+    uploading the file again must then repair the index, not skip it."""
+    if db.get(Paper, doc_id) is None:
+        return False
+    num_chunks = models.bm25.count_document(doc_id)
+    return num_chunks > 0 and num_chunks == vector_store.count_document(
+        models.qdrant, settings.qdrant_collection, doc_id
+    )
+
+
+def _remove_incomplete(models: ModelRegistry, settings: Settings, db: Session, doc_id: str) -> None:
+    """Clear what an interrupted ingestion or a lost index left behind.
+    Overwriting is not enough: with a larger chunk size there are fewer new
+    chunks, and the extra old ones would stay searchable."""
+    old_paper = db.get(Paper, doc_id)
+    if old_paper is not None:
+        db.delete(old_paper)
+        db.flush()
+    if vector_store.count_document(models.qdrant, settings.qdrant_collection, doc_id):
+        vector_store.delete_document(models.qdrant, settings.qdrant_collection, doc_id)
+    models.bm25.delete_document(doc_id)
 
 
 def _add_paper_rows(
@@ -136,7 +162,7 @@ def _remove_from_indexes(models: ModelRegistry, settings: Settings, doc_id: str)
     """Undo a half-finished ingestion. Qdrant, BM25 and SQL share no
     transaction, so this is a best effort: a failure here is logged rather
     than raised, to keep the original error visible. Uploading the file again
-    overwrites any leftovers, because chunk ids are derived from its content."""
+    clears any leftovers, because the id is derived from its content."""
     try:
         vector_store.delete_document(models.qdrant, settings.qdrant_collection, doc_id)
     except Exception:

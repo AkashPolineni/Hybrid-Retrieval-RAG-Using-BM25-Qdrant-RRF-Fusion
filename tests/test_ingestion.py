@@ -84,6 +84,34 @@ def test_failed_ingestion_leaves_other_documents_alone(ingest, counts, models, m
     assert counts() == (1, 1, 1)
 
 
+@pytest.mark.parametrize("lost_store", ["qdrant", "bm25"])
+def test_uploading_again_repairs_a_lost_index(lost_store, ingest, counts, models, settings):
+    # e.g. "docker compose down -v" deletes the Qdrant volume but not ./data
+    doc_id = ingest()["doc_id"]
+    if lost_store == "qdrant":
+        vector_store.delete_document(models.qdrant, settings.qdrant_collection, doc_id)
+    else:
+        models.bm25.delete_document(doc_id)
+    assert ingest()["already_indexed"] is False
+    assert counts() == (1, 1, 1)
+    assert ingest()["already_indexed"] is True
+
+
+def test_leftovers_are_removed_when_the_chunk_size_has_changed(ingest, counts, models, settings, monkeypatch):
+    text = " ".join(f"Zebra number {i} eats grass." for i in range(100)).encode()
+    with monkeypatch.context() as patch:  # a write fails and so does the cleanup
+        patch.setattr(models.bm25, "upsert_chunks", _fail)
+        patch.setattr(vector_store, "delete_document", _fail)
+        with pytest.raises(RuntimeError):
+            ingest(text, "z.txt")
+    leftovers = counts()[0]
+
+    settings.chunk_size_chars = 2000
+    num_chunks = ingest(text, "z.txt")["num_chunks"]
+    assert num_chunks < leftovers
+    assert counts() == (num_chunks, num_chunks, 1)
+
+
 def test_simultaneous_uploads_of_one_file_index_it_once(models, settings, tmp_path, monkeypatch):
     # Separate connections, as in the real API, so a file rather than ":memory:".
     engine = create_engine(f"sqlite:///{tmp_path}/test.db")

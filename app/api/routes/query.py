@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request
+import requests
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.config import settings
 from app.core import pipeline
@@ -22,7 +23,12 @@ def get_models(request: Request) -> pipeline.ModelRegistry:
 
 @router.post("", response_model=QueryResponse)
 def query(req: QueryRequest, models: pipeline.ModelRegistry = Depends(get_models)):
-    reranked, claims, verifications = pipeline.answer_query(req.question, models, settings)
+    try:
+        reranked, claims, verifications = pipeline.answer_query(req.question, models, settings)
+    except requests.exceptions.RequestException as e:
+        raise HTTPException(status_code=503, detail=f"Ollama request failed: {e}") from e
+    except ValueError as e:  # the model's reply was not usable JSON
+        raise HTTPException(status_code=502, detail=str(e)) from e
 
     context_out = [
         RetrievedChunkOut(
@@ -52,6 +58,7 @@ def query(req: QueryRequest, models: pipeline.ModelRegistry = Depends(get_models
                     )
                     for c in verif.citation_checks
                 ],
+                missing_citations=verif.missing_citations,
             )
         )
 

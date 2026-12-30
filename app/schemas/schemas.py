@@ -42,6 +42,7 @@ class ClaimOut(BaseModel):
     citations: list[str]
     status: str
     citation_checks: list[CitationCheckOut]
+    missing_citations: list[str] = []
 
 
 class QueryRequest(BaseModel):

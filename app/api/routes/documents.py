@@ -8,7 +8,7 @@ from app.core import pipeline
 from app.core.pdf_parsing import GrobidUnavailableError
 from app.db.models import Paper, PaperReference
 from app.db.session import get_db
-from app.schemas.schemas import IngestResponse, ImportExternalRequest, PaperListResponse, PaperSummary
+from app.schemas.schemas import ImportExternalRequest, IngestResponse, PaperListResponse, PaperSummary
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import time
 import uuid
+from contextlib import contextmanager
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import requests
@@ -11,7 +14,7 @@ from app.config import Settings
 from app.core import embeddings, fusion, generation, pdf_parsing, vector_store, web_search
 from app.core.bm25_index import BM25Store
 from app.core.chunking import build_chunks_from_paper
-from app.core.reranker import Reranker
+from app.core.reranker import RerankedChunk, Reranker
 from app.core.verification import NLIVerifier
 from app.db.models import Paper, PaperReference
 
@@ -117,40 +120,56 @@ def ingest_from_url(
 
 
 # ---------------------------------------------------------------------------
-# Retrieval + reranking (shared by /search and /query)
+# Retrieval + reranking (shared by /search, /query and evals/)
 # ---------------------------------------------------------------------------
-def hybrid_search_and_rerank(query: str, models: ModelRegistry, settings: Settings, top_k: int):
-    q_emb = embeddings.embed_texts(models.embedder, [query])[0]
+@dataclass
+class RetrievalStages:
+    """The ranking after each stage, best first, so evals/ can score every
+    stage of exactly the code that serves requests."""
 
-    dense_results = vector_store.dense_search(
-        models.qdrant, settings.qdrant_collection, q_emb, settings.dense_top_k
-    )
-    bm25_results = models.bm25.search(query, settings.bm25_top_k)
+    bm25: list[tuple[str, float]]
+    dense: list[tuple[str, float]]
+    fused: list[fusion.FusedResult]
+    reranked: list[RerankedChunk]
+    timings_ms: dict[str, float]
 
-    fused = fusion.reciprocal_rank_fusion(bm25_results, dense_results, settings.rrf_k, settings.fused_top_k)
 
-    # pull chunk payloads back out of Qdrant for the fused candidate set
-    candidates = []
-    for f in fused:
-        points = models.qdrant.retrieve(
-            collection_name=settings.qdrant_collection,
-            ids=[vector_store._chunk_id_to_point_id(f.chunk_id)],
-            with_payload=True,
+@contextmanager
+def _timed(timings_ms: dict[str, float], stage: str):
+    start = time.perf_counter()
+    yield
+    timings_ms[stage] = (time.perf_counter() - start) * 1000
+
+
+def run_retrieval(query: str, models: ModelRegistry, settings: Settings) -> RetrievalStages:
+    timings_ms: dict[str, float] = {}
+
+    with _timed(timings_ms, "embed"):
+        q_emb = embeddings.embed_texts(models.embedder, [query])[0]
+    with _timed(timings_ms, "dense"):
+        dense_results = vector_store.dense_search(
+            models.qdrant, settings.qdrant_collection, q_emb, settings.dense_top_k
         )
-        if points:
-            payload = points[0].payload
-            candidates.append(
-                {
-                    "chunk_id": f.chunk_id,
-                    "text": payload["text"],
-                    "source": payload["source"],
-                    "section": payload.get("section", ""),
-                    "cited_refs": payload.get("cited_refs", []),
-                }
-            )
+    with _timed(timings_ms, "bm25"):
+        bm25_results = models.bm25.search(query, settings.bm25_top_k)
+    with _timed(timings_ms, "fuse"):
+        fused = fusion.reciprocal_rank_fusion(
+            bm25_results, dense_results, settings.rrf_k, settings.fused_top_k
+        )
+    # pull chunk payloads back out of Qdrant for the fused candidate set
+    with _timed(timings_ms, "fetch"):
+        candidates = vector_store.fetch_chunks(
+            models.qdrant, settings.qdrant_collection, [f.chunk_id for f in fused]
+        )
+    with _timed(timings_ms, "rerank"):
+        reranked = models.reranker.rerank(query, candidates, top_k=len(candidates))
 
-    reranked = models.reranker.rerank(query, candidates, top_k=min(top_k, settings.rerank_top_k))
-    return reranked
+    return RetrievalStages(bm25_results, dense_results, fused, reranked, timings_ms)
+
+
+def hybrid_search_and_rerank(query: str, models: ModelRegistry, settings: Settings, top_k: int):
+    """Best top_k chunks (at most fused_top_k, the number that get reranked)."""
+    return run_retrieval(query, models, settings).reranked[:top_k]
 
 
 # ---------------------------------------------------------------------------

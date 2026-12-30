@@ -59,6 +59,31 @@ def dense_search(
     return [(pt.payload["chunk_id"], float(pt.score)) for pt in response.points]
 
 
+def fetch_chunks(client: QdrantClient, collection: str, chunk_ids: list[str]) -> list[dict]:
+    """Fetch many chunks in one request, in the order given. Qdrant doesn't
+    promise to keep the order of the ids, so it is restored here. Ids that
+    aren't in the collection are skipped."""
+    if not chunk_ids:
+        return []
+    points = client.retrieve(
+        collection_name=collection,
+        ids=[_chunk_id_to_point_id(cid) for cid in chunk_ids],
+        with_payload=True,
+    )
+    payloads = {pt.payload["chunk_id"]: pt.payload for pt in points}
+    return [
+        {
+            "chunk_id": cid,
+            "text": payloads[cid]["text"],
+            "source": payloads[cid]["source"],
+            "section": payloads[cid].get("section", ""),
+            "cited_refs": payloads[cid].get("cited_refs", []),
+        }
+        for cid in chunk_ids
+        if cid in payloads
+    ]
+
+
 def delete_document(client: QdrantClient, collection: str, doc_id: str) -> None:
     client.delete(
         collection_name=collection,

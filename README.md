@@ -1,6 +1,6 @@
 # Academic RAG
 
-Hybrid search RAG for academic papers, with a verification layer that checks whether generated claims are actually supported by the sources cited for them.
+Hybrid search RAG for academic papers, with a verification layer that checks whether generated claims are actually supported by the sources cited for them. It also indexes plain-text and Markdown documents.
 
 Built entirely on free, self-hosted components. No API keys, no per-token billing, no cloud vendor lock-in.
 
@@ -13,7 +13,8 @@ This system generates answers as individual, sentence-level claims, each with it
 ## Architecture
 
 ```
-PDF ──▶ GROBID ──▶ section-aware chunker ──▶ Qdrant (dense) + BM25 (lexical)
+PDF ──────▶ GROBID ──────┐
+.txt / .md ▶ text parser ┴▶ section-aware chunker ──▶ Qdrant (dense) + BM25 (lexical)
                                                         │
 Question ──▶ embed ──▶ Reciprocal Rank Fusion ─────────┘
                               │
@@ -23,12 +24,13 @@ Question ──▶ embed ──▶ Reciprocal Rank Fusion ───────�
                               │
                   NLI verifier (claim ↔ cited source)
                               │
-              SUPPORTED / CONTRADICTED / UNSUPPORTED
+   SUPPORTED / CONTRADICTED / UNSUPPORTED / CITATION_NOT_FOUND / NO_CITATION
 ```
 
 | Stage | Tool | Why |
 |---|---|---|
 | PDF and citation parsing | GROBID | Purpose-built for academic paper structure; resolves in-text citation markers to bibliography entries, not just raw text extraction |
+| Text parsing | Built-in parsers | Plain text becomes one section; Markdown headings become sections. Neither has citation metadata |
 | Lexical search | BM25 (in-process) | Catches exact term/entity matches dense embeddings miss |
 | Dense search | Qdrant + sentence-transformers | Catches semantic matches BM25 misses |
 | Fusion | Reciprocal Rank Fusion | Merges two rankings on incompatible score scales without normalization |
@@ -41,7 +43,7 @@ Every component runs locally. There is no dependency on a paid inference API or 
 
 ## Screenshots
 
-**Upload** — index a PDF; GROBID extracts sections, bibliography, and in-text citations.
+**Upload** — index a document; for PDFs, GROBID extracts sections, bibliography, and in-text citations. (Screenshot taken before text and Markdown support was added.)
 
 ![Upload tab](docs/screenshots/upload.png)
 
@@ -57,8 +59,8 @@ Every component runs locally. There is no dependency on a paid inference API or 
 Requires Docker Desktop.
 
 ```bash
-git clone https://github.com/<your-username>/academic-rag.git
-cd academic-rag
+git clone https://github.com/AkashPolineni/hybrid-retrieval-rag-using-bm25-qdrant-rrf-fusion.git
+cd hybrid-retrieval-rag-using-bm25-qdrant-rrf-fusion
 docker compose up -d --build
 docker compose exec ollama ollama pull llama3.1
 ```
@@ -76,7 +78,7 @@ Ollama needs enough memory to load the model it's running. If Docker Desktop's m
 Interactive documentation is served at `/docs`. Core endpoints:
 
 ```
-POST /api/v1/documents/upload            upload and index a PDF
+POST /api/v1/documents/upload            upload and index a .pdf, .txt or .md file
 POST /api/v1/documents/import-external   fetch and index a paper found via /external/search
 GET  /api/v1/documents                   list indexed papers
 POST /api/v1/search/hybrid               retrieval only, no generation
@@ -84,7 +86,9 @@ POST /api/v1/query                       full pipeline: retrieve, rerank, genera
 POST /api/v1/external/search              search arXiv and Semantic Scholar
 ```
 
-Example query response:
+Uploads and imports are limited to 50 MB (`MAX_UPLOAD_MB`). Uploading a file whose content is already indexed returns the existing document with `"already_indexed": true`.
+
+Example query response (values are illustrative; `retrieved_context`, the list of source chunks, is left out):
 
 ```json
 {
@@ -96,12 +100,33 @@ Example query response:
       "status": "SUPPORTED",
       "citation_checks": [
         {"chunk_id": "doc-d510c641331f-0014", "entailment_prob": 0.91, "contradiction_prob": 0.02, "neutral_prob": 0.07}
-      ]
+      ],
+      "missing_citations": []
     }
   ],
   "num_supported": 1,
   "num_total": 1
 }
+```
+
+### Claim statuses
+
+| Status | Meaning |
+|---|---|
+| `SUPPORTED` | at least one cited chunk entails the claim, none contradicts it, and every cited chunk was retrieved |
+| `CONTRADICTED` | a cited chunk contradicts the claim |
+| `UNSUPPORTED` | the cited chunks neither entail nor contradict it |
+| `CITATION_NOT_FOUND` | the model cited a chunk it was not given, listed in `missing_citations` |
+| `NO_CITATION` | the model gave no citation |
+
+## Results
+
+Not measured yet. The evaluation harness is in place, but it has not been run on a labelled question set, so this README makes no claim about retrieval quality or speed.
+
+Once you have indexed documents and labelled questions as described in [evals/README.md](evals/README.md), this command compares BM25, dense, RRF and RRF + reranker on Recall@k, MRR@k, nDCG@k and latency:
+
+```bash
+docker compose exec api python -m evals.run --labels data/evals/labels.jsonl --k 5 10
 ```
 
 ## Project layout
@@ -112,6 +137,7 @@ app/
   config.py                 every setting, env-configurable
   api/routes/                 thin HTTP layer per resource
   core/
+    parsers.py                parser interface: PDF, plain text, Markdown
     pdf_parsing.py             GROBID client, TEI XML parsing
     chunking.py                  section-aware chunking with citation metadata
     fusion.py                      Reciprocal Rank Fusion
@@ -125,19 +151,29 @@ app/
   db/                        SQLite: paper metadata and citation graph
   schemas/                    Pydantic request/response models
 static/index.html            single-page frontend
-tests/test_offline_logic.py   parsing, chunking, and fusion logic, no live services required
+evals/                       retrieval evaluation: metrics, labelling tool, comparison command
+tests/                       offline tests, no live services or model downloads required
 ```
 
 ## Testing
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest tests/test_offline_logic.py -v
+ruff check .
+python -m pytest
 ```
 
-These tests run against static fixtures and don't require GROBID, Qdrant, or Ollama to be running. CI runs them on every push.
+The tests use static fixtures, Qdrant's in-memory mode, and small fakes in place of the ML models, so GROBID, Qdrant, and Ollama don't need to be running. CI runs ruff and the tests on every pull request and every push to `main`. The real models and services are not covered by CI.
 
 ## Limitations
+
+GROBID links citations to paragraphs here, not to sentences. When a long paragraph is split, each of its chunks lists all of the paragraph's references.
+
+Qdrant, BM25, and SQLite share no transaction. If a write fails, ingestion undoes the others; if the process is killed halfway, leftovers stay searchable until the same file is uploaded again.
+
+BM25 lives inside the API process, so run a single uvicorn worker.
+
+There is no authentication, and `import-external` downloads whatever URL it is given. Run it on your own machine or behind a proxy that controls access, not on the open internet.
 
 Verification checks each cited chunk independently against its claim. A claim that is only true when combining information from two separate chunks will not be recognized as supported by either one alone.
 

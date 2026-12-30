@@ -57,7 +57,9 @@ It prints the tables and saves them to `data/evals/results.md`.
 | `irrelevant_chunk_ids` | optional; chunks checked and rejected |
 | `reviewed_by` | who checked the labels; the harness refuses an empty value |
 
-A chunk id is made of a hash of the file's content and the chunk's position. Labels stay valid if you re-index the same files, but not if you change the chunk size or overlap. After such a change, clear the index and label again.
+A chunk id is made of a hash of the file's content and the chunk's position. Labels stay valid if you re-index the same files, but not if you change the chunk size or overlap. After such a change, clear the index, upload the files again and label again. Uploading alone is not enough, because files that are already indexed are skipped.
+
+To clear the index, run `docker compose down`, delete `data/academic_rag.db` and `data/bm25_index.pkl`, and remove the Qdrant volume with `docker volume rm` (`docker volume ls` shows its name, which ends in `qdrant_storage`).
 
 ## Reading the results
 

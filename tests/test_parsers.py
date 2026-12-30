@@ -1,3 +1,4 @@
+import time
 from pathlib import Path
 
 import pytest
@@ -111,3 +112,20 @@ def test_document_with_no_text_is_rejected(models, settings, db):
 def test_headings_after_unusual_code_blocks_are_found(code):
     paper = MarkdownParser().parse(f"# A\n\n{code}\n\n## B\n\ntext\n".encode(), "a.md")
     assert [s.heading for s in paper.sections] == ["A", "B"]
+
+
+@pytest.mark.parametrize(
+    ("line", "heading"),
+    [("## Title ##", "Title"), ("## C#", "C#"), ("## Title  ", "Title"), ("## a # b", "a # b")],
+)
+def test_closing_hashes_are_removed_from_headings(line, heading):
+    paper = MarkdownParser().parse(f"{line}\n\ntext\n".encode(), "a.md")
+    assert [s.heading for s in paper.sections] == [heading]
+
+
+def test_long_heading_line_is_parsed_quickly():
+    # Used to take several seconds, blocking the whole server.
+    line = b"# a" + b" " * 16_000 + b"b"
+    start = time.perf_counter()
+    MarkdownParser().parse(line + b"\n\ntext\n", "a.md")
+    assert time.perf_counter() - start < 1

@@ -60,7 +60,7 @@ class MarkdownParser:
 
     extensions = (".md", ".markdown")
 
-    _heading = re.compile(r"^ {0,3}(#{1,6})\s+(.+?)(?:\s+#+)?\s*$")
+    _heading = re.compile(r"^ {0,3}(#{1,6})\s+(\S.*)$")
     # Group 1 is the marker, group 2 the rest of the line. "```code```" on one
     # line is inline code, so nothing after a ``` marker may contain a backtick.
     _fence = re.compile(r"^ {0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)$")
@@ -85,12 +85,20 @@ class MarkdownParser:
                 continue
 
             sections.append((heading, _split_paragraphs("\n".join(lines))))
-            heading, lines = match.group(2), []
+            heading, lines = _strip_closing_hashes(match.group(2)), []
             if title is None and len(match.group(1)) == 1:
                 title = heading
         sections.append((heading, _split_paragraphs("\n".join(lines))))
 
         return _build_document(title or PurePath(filename).stem, sections)
+
+
+def _strip_closing_hashes(heading: str) -> str:
+    """"Title ##" -> "Title", but "C#" stays. Plain string code, because a
+    regex for this took seconds on one long line full of spaces."""
+    heading = heading.rstrip()
+    title = heading.rstrip("#")
+    return title.rstrip() if title and title[-1].isspace() else heading
 
 
 def _decode(data: bytes, filename: str) -> str:

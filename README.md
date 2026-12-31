@@ -73,6 +73,15 @@ First build downloads several model weights and takes a few minutes. First PDF u
 
 Ollama needs enough memory to load the model it's running. If Docker Desktop's memory allocation is too low, the model process gets killed mid-load. Under Docker Desktop → Settings → Resources, 8GB or more is recommended for an 8B parameter model.
 
+## Worked use cases
+
+[docs/USE_CASES.md](docs/USE_CASES.md) walks through three short examples on synthetic documents: a question across two papers, a citation the source doesn't support, and the same workflow on a made-up contract. They run without Docker or model downloads, using scripted stand-ins for the models:
+
+```bash
+pip install -r requirements-dev.txt
+python -m examples.run_offline
+```
+
 ## API
 
 Interactive documentation is served at `/docs`. Core endpoints:
@@ -152,6 +161,7 @@ app/
   schemas/                    Pydantic request/response models
 static/index.html            single-page frontend
 evals/                       retrieval evaluation: metrics, labelling tool, comparison command
+examples/                    synthetic documents and the offline use-case runner
 tests/                       offline tests, no live services or model downloads required
 ```
 

@@ -1,0 +1,29 @@
+[
+  {
+    "name": "papers",
+    "question": "Did shade cloth change the leaf size or stem height of basil plants?",
+    "scripted_reply": [
+      {"text": "Stem height did not differ between shaded and unshaded plants.", "cites": ["greenhouse_study.md#Results"], "scripted_verdict": "entailment"},
+      {"text": "Basil grew taller under shade cloth than without it.", "cites": ["field_study.md#Results"], "scripted_verdict": "entailment"},
+      {"text": "The two studies disagree about height.", "cites": ["greenhouse_study.md#Results", "field_study.md#Results"], "scripted_verdict": "neutral"}
+    ]
+  },
+  {
+    "name": "citation",
+    "question": "In the greenhouse study, how did shade cloth affect the height and flavour of basil?",
+    "scripted_reply": [
+      {"text": "Plants under shade cloth grew taller than plants in full sun.", "cites": ["greenhouse_study.md#Results"], "scripted_verdict": "contradiction"},
+      {"text": "Shade cloth improved the flavour of the basil.", "cites": ["greenhouse_study.md#Limitations"], "scripted_verdict": "neutral"},
+      {"text": "The excerpts do not say how dense the shade cloth was.", "cites": [], "scripted_verdict": null}
+    ]
+  },
+  {
+    "name": "contract",
+    "question": "How can either party end this agreement, and how much written notice is needed?",
+    "scripted_reply": [
+      {"text": "Either party may end the agreement with sixty days written notice.", "cites": ["services_agreement.md#3. Termination"], "scripted_verdict": "entailment"},
+      {"text": "The Client must pay a penalty for ending the agreement early.", "cites": ["services_agreement.md#3. Termination"], "scripted_verdict": "neutral"},
+      {"text": "Disputes go to arbitration.", "cites": ["services_agreement.md#9. Disputes"], "scripted_verdict": null}
+    ]
+  }
+]

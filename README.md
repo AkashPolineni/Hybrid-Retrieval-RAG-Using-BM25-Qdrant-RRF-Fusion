@@ -39,7 +39,7 @@ Question ──▶ embed ──▶ Reciprocal Rank Fusion ───────�
 | Verification | NLI cross-encoder | Classifies each (source, claim) pair as entailment, contradiction, or neutral |
 | Discovery | arXiv API + Semantic Scholar API | Free search across the open literature for papers not yet indexed |
 
-Every component runs locally. There is no dependency on a paid inference API or managed vector database.
+All models and databases run locally, with no paid inference API or managed vector database. Paper discovery is the exception: it calls the public arXiv and Semantic Scholar APIs.
 
 ## Screenshots
 
@@ -51,7 +51,7 @@ Every component runs locally. There is no dependency on a paid inference API or 
 
 ![Discover tab](docs/screenshots/discover.png)
 
-**Result** — Final output of the intended repo
+**Result** — The final answer with its citations
 ![Result tab](docs/screenshots/result.png)
 
 ## Running it
@@ -187,7 +187,7 @@ There is no authentication, and `import-external` downloads whatever URL it is g
 
 Verification checks each cited chunk independently against its claim. A claim that is only true when combining information from two separate chunks will not be recognized as supported by either one alone.
 
-BM25 rebuilds its full index on every upsert. This is fast at the scale of a personal paper library (tens of thousands of chunks) and would need replacing with a proper search cluster at much larger scale.
+BM25 rebuilds its full index on every upsert. This suits a personal paper library but would need replacing with a proper search engine at a much larger scale. Rebuild time has not been measured.
 
 GROBID's `consolidateCitations` option is off by default for speed. Turning it on resolves reference DOIs against CrossRef at the cost of slower ingestion.
 

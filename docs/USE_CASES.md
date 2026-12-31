@@ -22,7 +22,7 @@ pip install -r requirements-dev.txt
 
 So the output shows how the pipeline handles a given answer. It does not show how well the real models retrieve, write or judge.
 
-Each command indexes all the documents in [`examples/`](../examples) together, then answers one question. The output is copied from a real run, and `tests/test_examples.py` fails if it goes out of date.
+Each command indexes all the documents in [`examples/`](../examples) together, then answers one question. The output shown is what the command prints, and `tests/test_examples.py` fails if it goes out of date.
 
 ## 1. A question across two papers
 
@@ -33,7 +33,8 @@ python -m examples.run_offline papers
 ```
 
 ```text
-Stand-in models: the claims and NLI verdicts below are scripted, not real model output.
+Stand-in models: retrieval ranks by shared words, and the claims and NLI verdicts
+are scripted. None of this is real model output.
 
 Question: Did shade cloth change the leaf size or stem height of basil plants?
 
@@ -57,14 +58,15 @@ Claims:
 
 ## 2. A citation the source doesn't support
 
-**Situation.** You are checking a draft answer about the greenhouse study. The first claim is true of the field study, but is cited to the greenhouse study. The second is about flavour, which the greenhouse study says it did not measure.
+**Situation.** You ask what the greenhouse study found about height and flavour, and the scripted answer gets it wrong. The first claim is true of the field study, but is cited to the greenhouse study. The second is about flavour, which the greenhouse study says it did not measure.
 
 ```bash
 python -m examples.run_offline citation
 ```
 
 ```text
-Stand-in models: the claims and NLI verdicts below are scripted, not real model output.
+Stand-in models: retrieval ranks by shared words, and the claims and NLI verdicts
+are scripted. None of this is real model output.
 
 Question: In the greenhouse study, how did shade cloth affect the height and flavour of basil?
 
@@ -95,7 +97,8 @@ python -m examples.run_offline contract
 ```
 
 ```text
-Stand-in models: the claims and NLI verdicts below are scripted, not real model output.
+Stand-in models: retrieval ranks by shared words, and the claims and NLI verdicts
+are scripted. None of this is real model output.
 
 Question: How can either party end this agreement, and how much written notice is needed?
 

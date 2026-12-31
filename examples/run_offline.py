@@ -103,7 +103,9 @@ def run(names: list[str] | None = None) -> dict[str, str]:
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
     with tempfile.TemporaryDirectory() as tmp, sessionmaker(bind=engine)() as db:
-        settings = Settings(_env_file=None, bm25_index_path=str(Path(tmp) / "bm25.pkl"))
+        # model_construct takes the defaults only, so a .env file or environment
+        # variables can't change the documented output.
+        settings = Settings.model_construct(bm25_index_path=str(Path(tmp) / "bm25.pkl"))
         models = build_models(settings, cases)
         filenames = {}  # document title -> file name
         for path in sorted(EXAMPLES.glob("*.md")):
@@ -121,7 +123,8 @@ def main() -> None:
     if unknown:
         parser.error(f"unknown case: {', '.join(sorted(unknown))}")
 
-    print("Stand-in models: the claims and NLI verdicts below are scripted, not real model output.\n")
+    print("Stand-in models: retrieval ranks by shared words, and the claims and NLI verdicts")
+    print("are scripted. None of this is real model output.\n")
     print("\n\n".join(run(chosen).values()))
 
 

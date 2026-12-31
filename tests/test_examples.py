@@ -39,6 +39,26 @@ def test_documented_command_and_output_are_current(monkeypatch, capsys, name):
     assert f"```text\n{capsys.readouterr().out}```" in page
 
 
+# The NLI stand-in does not read the documents, so the statuses would stay the
+# same if a document stopped matching its hand-written verdicts. These are the
+# sentences that the verdicts and the explanations in USE_CASES.md rely on.
+RELIED_ON = {
+    "greenhouse_study.md": ["Stem height did not differ between the two groups.", "Flavour was not measured."],
+    "field_study.md": ["Basil under shade cloth grew taller than uncovered basil."],
+    "services_agreement.md": [
+        "Either party may end this agreement by giving sixty days written notice.",
+        "Interest does not accrue on late payments.",
+    ],
+}
+
+
+@pytest.mark.parametrize("filename", RELIED_ON)
+def test_documents_still_say_what_the_scripted_verdicts_assume(filename):
+    text = (run_offline.EXAMPLES / filename).read_text(encoding="utf-8")
+    for sentence in RELIED_ON[filename]:
+        assert sentence in text
+
+
 def test_example_documents_are_labelled_synthetic():
     documents = list(run_offline.EXAMPLES.glob("*.md"))
     assert documents
